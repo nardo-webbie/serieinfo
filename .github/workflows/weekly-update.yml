@@ -2,22 +2,23 @@ name: Weekly Series & Film Update
 
 on:
   schedule:
-    - cron: "0 3 * * 0"   # Every Sunday at 04:00 UTC
-  workflow_dispatch:       # Manual trigger from GitHub Actions tab
+    - cron: "0 3 * * 0"   # every Sunday at 03:00 UTC
+  workflow_dispatch:        # manual trigger via GitHub Actions tab
 
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Run weekly update
         env:
-          TMDB_KEY:             ${{ secrets.TMDB_KEY }}
-          GH_PAT:               ${{ secrets.GH_PAT }}
-          GH_GIST_ID:           ${{ secrets.GH_GIST_ID }}
-          GH_FILMS_GIST_ID:     ${{ secrets.GH_FILMS_GIST_ID }}
+          TMDB_KEY:          ${{ secrets.TMDB_KEY }}
+          GH_PAT:            ${{ secrets.GH_PAT }}
+          GH_GIST_ID:        ${{ secrets.GH_GIST_ID }}
+          GH_FILMS_GIST_ID:  ${{ secrets.GH_FILMS_GIST_ID }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # optioneel: recensies NL kranten
         run: node scripts/weekly-update.mjs

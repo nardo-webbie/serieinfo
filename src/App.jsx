@@ -1671,6 +1671,35 @@ function FilmDetailModal({ film, onClose }) {
             {film.description}
           </p>
         )}
+        <div style={{ marginTop:16, paddingTop:14, borderTop:"1px solid #ece9e4" }}>
+          <div style={{ fontSize:11, fontWeight:700, letterSpacing:".06em", textTransform:"uppercase", color:"#78716c", marginBottom:6 }}>
+            Recensies in Nederlandse kranten
+          </div>
+          {film.nl_reviews && film.nl_reviews.found ? (
+            <>
+              <p style={{ fontSize:14, color:"#57534e", lineHeight:1.7, margin:"0 0 8px" }}>
+                {film.nl_reviews.summary}
+              </p>
+              <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
+                {(film.nl_reviews.sources || []).map((s, i) => (
+                  <a key={i} href={s.url} target="_blank" rel="noopener noreferrer" className="tag"
+                    style={{ textDecoration:"none" }}>
+                    {s.name}{s.rating ? " - " + s.rating : ""}
+                  </a>
+                ))}
+              </div>
+              {film.nl_reviews.checked && (
+                <div style={{ fontSize:11, color:"#a8a29e", marginTop:6 }}>
+                  Samenvatting door AI, bijgewerkt {new Date(film.nl_reviews.checked).toLocaleDateString("nl-NL", { day:"numeric", month:"short", year:"numeric" })}
+                </div>
+              )}
+            </>
+          ) : film.nl_reviews ? (
+            <p style={{ fontSize:13, color:"#a8a29e", margin:0 }}>Geen recensies gevonden in Nederlandse kranten.</p>
+          ) : (
+            <p style={{ fontSize:13, color:"#a8a29e", margin:0 }}>Nog niet opgehaald - volgt bij de wekelijkse update.</p>
+          )}
+        </div>
         {film.streaming_service && (
           <div style={{ marginTop:12, display:"flex", alignItems:"center", gap:8 }}>
             {film.streaming_logo
