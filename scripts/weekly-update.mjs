@@ -44,6 +44,10 @@ const REVIEW_DOMAINS = [
   "nrc.nl", "volkskrant.nl", "trouw.nl", "parool.nl", "ad.nl", "telegraaf.nl",
   "nd.nl", "fd.nl", "nu.nl", "filmkrant.nl", "cinemagazine.nl",
 ];
+// Domeinen die Anthropic niet kan openen (robots.txt/blokkade) worden tijdens de run
+// automatisch verwijderd. Is de lijst leeg, dan wordt zonder domeinfilter gezocht en
+// worden alleen .nl-bronnen geaccepteerd.
+let activeDomains = [...REVIEW_DOMAINS];
 
 // ── Utilities ─────────────────────────────────────────────────────────────
 
@@ -247,7 +251,7 @@ async function anthropicMessages(body) {
       continue;
     }
     const t = await r.text();
-    if (!r.ok) throw new Error("Anthropic " + r.status + ": " + t.slice(0, 120));
+    if (!r.ok) throw new Error("Anthropic " + r.status + ": " + t.slice(0, 600));
     return JSON.parse(t);
   }
   throw new Error("Anthropic niet bereikbaar (rate limit of storing)");
@@ -258,13 +262,14 @@ function normUrl(u) {
   catch { return null; }
 }
 
-function parseReview(text, seenUrls) {
+function parseReview(text, seenUrls, onlyNl = false) {
   const a = text.indexOf("{"), b = text.lastIndexOf("}");
   if (a < 0 || b < a) throw new Error("Geen JSON in antwoord");
   const j = JSON.parse(text.slice(a, b + 1));
   const seen = new Set([...seenUrls].map(normUrl).filter(Boolean));
   const sources = (Array.isArray(j.sources) ? j.sources : [])
     .filter(s => s && typeof s.url === "string" && /^https:\/\//.test(s.url) && seen.has(normUrl(s.url)))
+    .filter(s => !onlyNl || new URL(s.url).hostname.endsWith(".nl"))
     .slice(0, 6)
     .map(s => ({
       name:   String(s.name || new URL(s.url).hostname.replace(/^www\./, "")).slice(0, 40),
@@ -293,20 +298,36 @@ async function fetchNLReviews(film) {
 
   const seenUrls = new Set();
   let text = "";
-  for (let turn = 0; turn < 4; turn++) {
-    const res = await anthropicMessages({
-      model:      REVIEW_MODEL,
-      max_tokens: 1500,
-      system:     REVIEW_SYSTEM,
-      messages,
-      tools: [{
-        type:            "web_search_20250305",
-        name:            "web_search",
-        max_uses:        4,
-        allowed_domains: REVIEW_DOMAINS,
-        user_location:   { type: "approximate", country: "NL", timezone: "Europe/Amsterdam" },
-      }],
-    });
+  let unfiltered = false;
+  for (let turn = 0, tries = 0; turn < 4; ) {
+    unfiltered = activeDomains.length === 0;
+    const tool = {
+      type:          "web_search_20250305",
+      name:          "web_search",
+      max_uses:      4,
+      user_location: { type: "approximate", country: "NL", timezone: "Europe/Amsterdam" },
+    };
+    if (!unfiltered) tool.allowed_domains = [...activeDomains];
+    let res;
+    try {
+      res = await anthropicMessages({
+        model: REVIEW_MODEL, max_tokens: 1500, system: REVIEW_SYSTEM, messages, tools: [tool],
+      });
+    } catch (e) {
+      // "domains are not accessible to our user agent": haal geblokkeerde domeinen uit de lijst
+      if (/Anthropic 400/.test(e.message) && /not accessible|domain/i.test(e.message) && !unfiltered && tries++ < 3) {
+        const named = REVIEW_DOMAINS.filter(d => e.message.includes(d));   // genoemd in de foutmelding
+        const drop  = named.length ? named.filter(d => activeDomains.includes(d)) : [...activeDomains];
+        if (drop.length) {
+          activeDomains = activeDomains.filter(d => !drop.includes(d));
+          log("  Domeinen niet toegankelijk voor Anthropic, verwijderd: " + drop.join(", ") +
+              (activeDomains.length ? "" : " (nu zonder domeinfilter)"));
+        }
+        continue;   // al door een andere worker verwijderd: gewoon opnieuw proberen
+      }
+      throw e;
+    }
+    turn++;
     text = "";
     for (const blk of res.content || []) {
       if (blk.type === "web_search_tool_result" && Array.isArray(blk.content)) {
@@ -320,7 +341,7 @@ async function fetchNLReviews(film) {
     }
     break;
   }
-  return parseReview(text, seenUrls);
+  return parseReview(text, seenUrls, unfiltered);
 }
 
 async function updateReviews(films) {
