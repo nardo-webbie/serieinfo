@@ -1058,3 +1058,79 @@ button, input, a { font-family: var(--font); }
 .film-poster-placeholder { font-size: 22px; font-weight: 900; font-stretch: 70%; text-align: center; padding: 12px; color: var(--ink); background: var(--yellow); }
 .film-del { color: #b42318; font-size: 12px; }
 .sync-dot.error { background: #b42318; }
+
+button.lrow-title { background: none; border: 0; padding: 0; text-align: left; color: inherit; cursor: pointer; }
+.lrow { cursor: pointer; }
+.lrow-seasons, .lib-head, .desk-title { display: none; }
+
+/* =========================================
+   GROOT SCHERM
+   ========================================= */
+@media (min-width: 1000px) {
+  :root { --side: 360px; }
+  body { padding-bottom: 0; }
+  body::before { content: ""; position: fixed; top: 0; bottom: 0; left: 0; width: var(--side); background: var(--yellow); }
+  .shell { max-width: none; margin: 0 0 0 var(--side); min-height: 100vh; }
+  .page { animation: none; }
+
+  .nav { position: fixed; top: 0; left: 0; width: var(--side); height: 96px; padding: 0 32px; }
+  .logo { font-size: 44px; }
+  .tabs { top: 96px; bottom: auto; right: auto; width: var(--side); flex-direction: column; padding: 0 32px; background: transparent; border: 0; }
+  .tabs::before { content: ""; border-top: 3px solid var(--ink); }
+  .tab { flex: none; justify-content: flex-start; height: 46px; padding: 0 12px; font-size: 18px; border-bottom: 1px solid var(--ink); }
+  .tab.on, .tab.on:hover { background: var(--ink); color: #fff; }
+
+  .sync-bar { left: 0; right: auto; bottom: 0; width: var(--side); flex-direction: column; align-items: stretch; padding: 10px 32px 16px; background: var(--yellow); border: 0; overflow: visible; backdrop-filter: none; }
+  .sync-status { color: var(--ink); font-size: 12px; }
+  .sync-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .sync-btn { text-align: center; font-size: 12px; padding: 6px 4px; white-space: nowrap; }
+
+  .next { position: fixed; left: 0; top: 296px; bottom: 220px; width: var(--side); padding: 24px 32px 8px; overflow-y: auto; z-index: 105; }
+  .next-title { font-size: 56px; }
+  .lhdr-empty { display: none; }
+
+  .desk-title { display: block; padding: 28px 40px 16px; font-size: 48px; line-height: 1; font-weight: 900; font-stretch: 70%; }
+  .svc-tabs { padding: 0 40px; }
+  .svc-tabs button { flex: 0 0 auto; padding: 0 22px; }
+  .lib-controls { padding: 14px 40px 0; }
+  .lib-controls .si { width: 320px; font-size: 15px; }
+  .lib-count { padding: 10px 40px; }
+  .lib-head, .lrow, .lrow:hover { display: grid; grid-template-columns: 8px minmax(0, 1.3fr) minmax(0, 1.6fr) 80px; column-gap: 16px; align-items: center; padding-right: 40px; }
+  .lrow, .lrow:hover { padding-left: 40px; }
+  .lib-head { padding: 8px 40px; font-size: 13px; color: #4a5573; border-bottom: 1px solid var(--line); }
+  .lib-head span:nth-child(1) { grid-column: 2; }
+  .lib-head span:nth-child(3) { text-align: right; }
+  .lrow-accent { align-self: stretch; }
+  .lrow-title { font-size: 24px; }
+  .lrow-seasons { display: flex; flex-wrap: wrap; gap: 4px; cursor: default; }
+  .lrow-seasons .season-pill { width: 42px; min-width: 42px; height: 44px; border: 2px solid var(--ink); background: #fff; color: var(--ink); font-weight: 700; cursor: pointer; }
+  .lrow-seasons .season-pill.watched { background: var(--ink); color: #fff; }
+  .lrow-count > span { display: none; }
+  .lrow-count b { font-size: 28px; }
+
+  .s-hero { padding: 28px 40px; }
+  .lhdr, .film-lhdr { padding: 28px 40px; }
+  .film-grid { padding-left: 40px; padding-right: 40px; }
+  .ip { margin: 0; padding: 0 40px 48px; }
+  .ip-hero { margin: 0 -40px 24px; padding: 28px 40px; }
+}
+
+@media (min-width: 1000px) {
+  .svc-tabs { flex-wrap: wrap; overflow: visible; }
+  .ip { max-width: none; }
+  .ip > :not(.ip-hero) { max-width: 820px; }
+}
+/* lage laptopschermen: zijbalk compacter */
+@media (min-width: 1000px) and (max-height: 780px) {
+  .nav { height: 72px; }
+  .logo { font-size: 36px; }
+  .tabs { top: 72px; }
+  .tab { height: 36px; font-size: 15px; }
+  .next { top: 224px; bottom: 164px; padding-top: 14px; }
+  .next-title { font-size: 40px; }
+  .next-bar { margin-top: 10px; }
+  .next-actions { margin-top: 10px; }
+  .next-go, .next-done { height: 40px; font-size: 14px; }
+  .sync-bar { padding-top: 6px; padding-bottom: 8px; }
+  .sync-btn { padding: 4px; font-size: 11px; }
+}

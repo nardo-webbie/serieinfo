@@ -1522,13 +1522,14 @@ function LibraryPage({ library, enrichingIds, onDelete, onToggleWatched, onToggl
           </div>
         </section>
       ) : (
-        <div className="lhdr">
+        <div className="lhdr lhdr-empty">
           <div>
             <h2 className="ltitle">Mijn series</h2>
             <p className="lcount">Vink een seizoen af en je ziet hier wat volgt.</p>
           </div>
         </div>
       )}
+      <h1 className="desk-title">Mijn series</h1>
       {svcs.length > 0 && (
         <div className="svc-tabs">
           <button className={!svc ? "on" : ""} onClick={() => setSvc("")}>Alles</button>
@@ -1577,22 +1578,37 @@ function LibraryPage({ library, enrichingIds, onDelete, onToggleWatched, onToggl
           </div>
         ) : (
           <div className="lib-list">
+            <div className="lib-head" aria-hidden="true"><span>Serie</span><span>Seizoenen</span><span>Gezien</span></div>
             {list.map(item => {
               const seasons = item.season_count > 1 ? item.season_count : 1;
               const seen = item.season_count > 1 ? watchedSeasonCount(item) : (item.watched ? 1 : 0);
               return (
-                <button type="button" key={item.id} className={"lrow " + (isFullyWatched(item) ? "watched" : "")} onClick={() => setSel(item)}>
+                <div key={item.id} className={"lrow " + (isFullyWatched(item) ? "watched" : "")} onClick={() => setSel(item)}>
                   <span className="lrow-accent" style={{ background: svcColor(item.streaming_service) }} />
                   <span className="lrow-main">
-                    <span className="lrow-title">{item.title}</span>
+                    <button type="button" className="lrow-title">{item.title}</button>
                     <span className="lrow-info">
                       {[item.streaming_service || "Aanbieder onbekend", item.year].filter(Boolean).join(", ")}
                       {!item.tmdb_id && ", geen TMDB"}
                       {enrichingIds.has(item.id) && ", AI verrijkt..."}
                     </span>
                   </span>
+                  <span className="lrow-seasons" onClick={e => e.stopPropagation()}>
+                    {Array.from({ length: seasons }, (_, i) => i + 1).map(num => {
+                      const done = seasons > 1 ? (item.watched_seasons || []).includes(num) : !!item.watched;
+                      return (
+                        <button type="button" key={num}
+                          className={"season-pill" + (done ? " watched" : "")}
+                          aria-pressed={done}
+                          aria-label={item.title + ", seizoen " + num}
+                          onClick={() => guard(() => seasons > 1 ? onToggleSeason(item.id, num) : onToggleWatched(item.id))}>
+                          {num}
+                        </button>
+                      );
+                    })}
+                  </span>
                   <span className="lrow-count"><b>{seen}/{seasons}</b><span>seizoen</span></span>
-                </button>
+                </div>
               );
             })}
           </div>
