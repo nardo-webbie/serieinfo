@@ -30,6 +30,10 @@ async function claude(messages, maxTokens = 1000, system = null) {
   return text;
 }
 
+const CloseIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" strokeWidth="2" /></svg>
+);
+
 // --- Library (localStorage) -----------------------------------------------
 const LIB_KEY = "serieinfo-lib";
 const loadLib = () => {
@@ -386,7 +390,7 @@ function AgentButton() {
           <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:8 }}>
             <span style={{ fontWeight:700, fontSize:13 }}>Update log</span>
             <button onClick={() => setShowLog(false)}
-              style={{ background:"none", border:"none", color:"#a8a29e", cursor:"pointer", fontSize:16 }}>x</button>
+              style={{ background:"none", border:"none", color:"#a8a29e", cursor:"pointer", fontSize:16 }} aria-label="Sluiten"><CloseIcon /></button>
           </div>
           {log.map((line, i) => <div key={i}>{line}</div>)}
           {running && <div style={{ color:"#f59e0b", marginTop:4 }}>Bezig... dit kan 1-2 minuten duren</div>}
@@ -860,7 +864,7 @@ function PinSetup({ onDone, onCancel }) {
   const content = (
     <div className="pin-overlay" onClick={e => e.target === e.currentTarget && onCancel()}>
       <div className="pin-modal">
-        <div className="pin-title">[PIN] Pincode instellen</div>
+        <div className="pin-title">Pincode instellen</div>
         <div className="pin-sub">{step === 1 ? "Kies een pincode van minimaal 4 cijfers." : "Bevestig de pincode."}</div>
         <input className="pin-setup-input" type="password" inputMode="numeric" maxLength={8}
           placeholder="****" value={val} autoFocus
@@ -900,7 +904,7 @@ function PinVerify({ pin, onSuccess, onCancel }) {
   const content = (
     <div className="pin-overlay" onClick={e => e.target === e.currentTarget && onCancel()}>
       <div className="pin-modal">
-        <div className="pin-title">[PIN] Pincode vereist</div>
+        <div className="pin-title">Pincode vereist</div>
         <div className="pin-sub">Voer de pincode in om door te gaan.</div>
         <div className="pin-dots">{dots}</div>
         <div className="pin-grid">
@@ -918,7 +922,7 @@ function PinVerify({ pin, onSuccess, onCancel }) {
 }
 
 // --- Detail Modal (via Portal  -  altijd zichtbaar in viewport) -------------
-function DetailModal({ item, onClose, onDelete }) {
+function DetailModal({ item, onClose, onDelete, onToggleWatched, onToggleSeason, onMarkAllSeasons, onEdit }) {
   const { guard, PinGate } = usePinGuard();
 
   // Vergrendel scrollen en scroll naar boven zodra modal opent
@@ -931,7 +935,7 @@ function DetailModal({ item, onClose, onDelete }) {
   const content = (
     <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
       <div className="modal">
-        <button className="modal-close" onClick={onClose}>x</button>
+        <button className="modal-close" aria-label="Sluiten" onClick={onClose}><CloseIcon /></button>
         <div className="modal-header">
           <div className="modal-title">{item.title}</div>
           <div className="svc-chip">
@@ -948,11 +952,28 @@ function DetailModal({ item, onClose, onDelete }) {
             {(item.genres || []).map(g => <span key={g} className="tag">{g}</span>)}
           </div>
           {item.description && <p className="rdesc">{item.description}</p>}
-          {item.season_count > 1 && (
-            <div style={{ fontSize:13, color:"#57534e" }}>
-              {watchedSeasonCount(item)} van {item.season_count} seizoenen bekeken
+          {item.season_count > 1 ? (
+            <div>
+              <div className="dm-label">{watchedSeasonCount(item)} van {item.season_count} seizoenen gezien</div>
+              <div className="season-pills">
+                {Array.from({ length: item.season_count }, (_, i) => i + 1).map(num => (
+                  <button key={num}
+                    className={"season-pill" + ((item.watched_seasons || []).includes(num) ? " watched" : "")}
+                    aria-pressed={(item.watched_seasons || []).includes(num)}
+                    aria-label={"Seizoen " + num}
+                    onClick={() => guard(() => onToggleSeason(item.id, num))}>
+                    {num}
+                  </button>
+                ))}
+              </div>
             </div>
-          )}
+          ) : null}
+          <button className="lb sec dm-watched" onClick={() => guard(() => {
+            if (item.season_count > 1) onMarkAllSeasons(item.id);
+            else onToggleWatched(item.id);
+          })}>
+            {isFullyWatched(item) ? "Markeer als niet gezien" : "Markeer alles als gezien"}
+          </button>
           <div className="rratings">
             <div className="rbox"><div><div className="rl">TMDB</div><div className={"rv " + (item.tmdb_rating ? "tmdb" : "none")}>{item.tmdb_rating || "N/B"}</div></div></div>
               {/* RT verwijderd */}
@@ -961,7 +982,8 @@ function DetailModal({ item, onClose, onDelete }) {
             {item.streaming_url && <a href={item.streaming_url} target="_blank" rel="noopener noreferrer" className="lb primary">Bekijk op {item.streaming_service}</a>}
             {item.imdb_url && <a href={item.imdb_url} target="_blank" rel="noopener noreferrer" className="lb sec">IMDb</a>}
               {/* RT link verwijderd */}
-            <button className="lb sec" style={{ color: "#dc3545", borderColor: "#f5a0a8" }} onClick={() => guard(() => { onDelete(item.id); onClose(); })}>[del] Verwijder</button>
+            <button className="lb sec" onClick={onEdit}>Bewerken</button>
+            <button className="lb sec danger" onClick={() => guard(() => { onDelete(item.id); onClose(); })}>Verwijder</button>
           </div>
         </div>
         <div className="modal-footer">Opgeslagen op {new Date(item.savedAt).toLocaleDateString("nl-NL", { day: "numeric", month: "long", year: "numeric" })}</div>
@@ -1109,7 +1131,7 @@ function DuplicatesModal({ library, onResolve, onClose }) {
   const content = (
     <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
       <div className="modal">
-        <button className="modal-close" onClick={onClose}>x</button>
+        <button className="modal-close" aria-label="Sluiten" onClick={onClose}><CloseIcon /></button>
         <div className="modal-header">
           <div className="modal-title">Duplicaten controleren</div>
         </div>
@@ -1117,7 +1139,7 @@ function DuplicatesModal({ library, onResolve, onClose }) {
           {groups.length === 0 ? (
             <p style={{ fontSize:14, color:"#78716c" }}>Geen duplicaten gevonden. Elke titel komt maar 1 keer voor.</p>
           ) : resolved ? (
-            <p style={{ fontSize:14, color:"#16a34a" }}>v {totalToRemove} duplicaten verwijderd en samengevoegd.</p>
+            <p style={{ fontSize:14, color:"#16a34a" }}>{totalToRemove} duplicaten verwijderd en samengevoegd.</p>
           ) : (
             <>
               <p style={{ fontSize:13, color:"#78716c", lineHeight:1.6 }}>
@@ -1127,7 +1149,7 @@ function DuplicatesModal({ library, onResolve, onClose }) {
               <div style={{ display:"flex", flexDirection:"column", gap:14, maxHeight:"50vh", overflowY:"auto" }}>
                 {groups.map((group, gi) => (
                   <div key={gi} style={{ border:"1.5px solid #f3f2f0", borderRadius:12, padding:12 }}>
-                    <div style={{ fontFamily:"Playfair Display,serif", fontWeight:700, fontSize:15, marginBottom:8 }}>
+                    <div style={{ fontFamily:"inherit", fontWeight:700, fontSize:15, marginBottom:8 }}>
                       {group[0].title}
                     </div>
                     {group.map((item, idx) => (
@@ -1213,7 +1235,7 @@ function EditModal({ item, onSave, onClose }) {
         imdb_url:     data.imdb_url     || f.imdb_url,
         season_count: data.season_count || f.season_count,
       }));
-      const src = data.source === "tmdb" ? "v Gevonden via TMDB" : "v Gevonden via AI";
+      const src = data.source === "tmdb" ? "Gevonden via TMDB" : "Gevonden via AI";
       setSearchOk(src);
     } catch (e) {
       setSearchErr(e.message || "Zoeken mislukt");
@@ -1254,7 +1276,7 @@ function EditModal({ item, onSave, onClose }) {
         imdb_url:    data.imdb_url    || f.imdb_url,
         tmdb_rating: data.tmdb_rating || f.tmdb_rating,
       }));
-      setTmdbFetchOk("v Gevonden: " + (data.title || "onbekend") + (data.year ? " (" + data.year + ")" : ""));
+      setTmdbFetchOk("Gevonden: " + (data.title || "onbekend") + (data.year ? " (" + data.year + ")" : ""));
     } catch (e) { setTmdbFetchErr(e.message || "Ophalen mislukt"); }
     finally { setTmdbFetching(false); }
   }
@@ -1281,7 +1303,7 @@ function EditModal({ item, onSave, onClose }) {
       <label style={{ fontSize:11, letterSpacing:".15em", textTransform:"uppercase", color:"#6e6e73", fontWeight:600 }}>{label}</label>
       <input
         style={{ background:"#f5f5f7", border:"1.5px solid #e5e5ea", borderRadius:8,
-                 color:"#1a1a2e", fontFamily:"Inter,sans-serif", fontSize:14,
+                 color:"#1a1a2e", fontFamily:"inherit", fontSize:14,
                  padding:"9px 12px", outline:"none", width:"100%" }}
         value={form[key]}
         onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))}
@@ -1305,7 +1327,7 @@ function EditModal({ item, onSave, onClose }) {
             <span className="svc-name">{item.streaming_service}</span>
           </div>
         </div>
-        <button className="modal-close" onClick={onClose}>x</button>
+        <button className="modal-close" aria-label="Sluiten" onClick={onClose}><CloseIcon /></button>
 
         {/* AI re-search  -  always visible at top */}
         <div style={{ background:"#f0f7ff", border:"1.5px solid #b8d4f0", borderRadius:10,
@@ -1314,7 +1336,7 @@ function EditModal({ item, onSave, onClose }) {
                       gap:12, flexWrap:"wrap" }}>
           <div>
             <div style={{ fontSize:14, fontWeight:600, color:"#1a1a2e", marginBottom:3 }}>
-              [zoek] AI Herzoeken
+              AI Herzoeken
             </div>
             <div style={{ fontSize:12, color:"#6e6e73" }}>
               Haal automatisch nieuwe gegevens op voor deze serie
@@ -1326,7 +1348,7 @@ function EditModal({ item, onSave, onClose }) {
             onClick={doResearch}
             disabled={searching}
             style={{ background: searching ? "#b8d4f0" : "#0066cc", border:"none", borderRadius:7,
-                     color:"#fff", fontFamily:"Inter,sans-serif", fontSize:13, fontWeight:600,
+                     color:"#fff", fontFamily:"inherit", fontSize:13, fontWeight:600,
                      padding:"9px 18px", cursor: searching ? "not-allowed" : "pointer",
                      display:"flex", alignItems:"center", gap:6, flexShrink:0 }}
           >
@@ -1340,12 +1362,12 @@ function EditModal({ item, onSave, onClose }) {
           {/* TMDB URL lookup */}
           <div style={{ background:"#f0f7ff", border:"1.5px solid #b8d4f0", borderRadius:9, padding:"12px 14px" }}>
             <div style={{ fontSize:12, fontWeight:600, color:"#1a1a2e", marginBottom:6 }}>
-              [film] TMDB URL <span style={{ fontWeight:400, color:"#6e6e73" }}> -  plak de themoviedb.org URL om gegevens op te halen</span>
+              TMDB URL <span style={{ fontWeight:400, color:"#6e6e73" }}> -  plak de themoviedb.org URL om gegevens op te halen</span>
             </div>
             <div style={{ display:"flex", gap:7, alignItems:"center", flexWrap:"wrap" }}>
               <input
                 style={{ flex:1, minWidth:200, background:"#fff", border:"1.5px solid #b8d4f0",
-                         borderRadius:7, color:"#1a1a2e", fontFamily:"Inter,sans-serif",
+                         borderRadius:7, color:"#1a1a2e", fontFamily:"inherit",
                          fontSize:13, padding:"8px 11px", outline:"none" }}
                 placeholder="https://www.themoviedb.org/tv/262262-under-salt-marsh"
                 value={tmdbUrl}
@@ -1354,11 +1376,11 @@ function EditModal({ item, onSave, onClose }) {
               />
               <button onClick={doTmdbFetch} disabled={tmdbFetching || !tmdbUrl}
                 style={{ background: !tmdbUrl ? "#ccc" : tmdbFetching ? "#7bb3e0" : "#0066cc",
-                         border:"none", borderRadius:7, color:"#fff", fontFamily:"Inter,sans-serif",
+                         border:"none", borderRadius:7, color:"#fff", fontFamily:"inherit",
                          fontSize:13, fontWeight:600, padding:"8px 16px",
                          cursor: !tmdbUrl || tmdbFetching ? "not-allowed" : "pointer",
                          display:"flex", alignItems:"center", gap:5, flexShrink:0 }}>
-                {tmdbFetching ? <><span className="spin" style={{ borderTopColor:"#fff", width:11, height:11 }} />Ophalen...</> : "[film] Haal op via TMDB"}
+                {tmdbFetching ? <><span className="spin" style={{ borderTopColor:"#fff", width:11, height:11 }} />Ophalen...</> : "Haal op via TMDB"}
               </button>
             </div>
             {tmdbFetchErr && <div style={{ fontSize:11, color:"#c82333", marginTop:5 }}>! {tmdbFetchErr}</div>}
@@ -1374,7 +1396,7 @@ function EditModal({ item, onSave, onClose }) {
             <label style={{ fontSize:11, letterSpacing:".15em", textTransform:"uppercase", color:"#6e6e73", fontWeight:600 }}>Omschrijving</label>
             <textarea rows={3}
               style={{ background:"#f5f5f7", border:"1.5px solid #e5e5ea", borderRadius:8,
-                       color:"#1a1a2e", fontFamily:"Inter,sans-serif", fontSize:14,
+                       color:"#1a1a2e", fontFamily:"inherit", fontSize:14,
                        padding:"9px 12px", outline:"none", resize:"vertical", lineHeight:1.6, width:"100%" }}
               value={form.description}
               onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
@@ -1391,7 +1413,7 @@ function EditModal({ item, onSave, onClose }) {
                 <input
                   style={{ background: form.imdb_url ? "#f5f5f7" : "#fff8f8",
                            border: "1.5px solid " + (form.imdb_url ? "#e5e5ea" : "#f5a0a8"),
-                           borderRadius:8, color:"#1a1a2e", fontFamily:"Inter,sans-serif",
+                           borderRadius:8, color:"#1a1a2e", fontFamily:"inherit",
                            fontSize:13, padding:"9px 12px", outline:"none", flex:1, minWidth:160 }}
                   placeholder="https://www.imdb.com/title/tt..."
                   value={form.imdb_url}
@@ -1401,7 +1423,7 @@ function EditModal({ item, onSave, onClose }) {
                 {form.imdb_url && (
                   <button onClick={doImdbFetch} disabled={imdbFetching}
                     style={{ background: imdbFetching ? "#bbb" : "#f5a623", border:"none",
-                             borderRadius:6, color:"#fff", fontFamily:"Inter,sans-serif",
+                             borderRadius:6, color:"#fff", fontFamily:"inherit",
                              fontSize:12, fontWeight:600, padding:"9px 13px",
                              cursor: imdbFetching ? "not-allowed" : "pointer",
                              display:"flex", alignItems:"center", gap:4, flexShrink:0 }}>
@@ -1414,7 +1436,7 @@ function EditModal({ item, onSave, onClose }) {
                 )}
               </div>
               {imdbFetchErr && <div style={{ fontSize:11, color:"#c82333" }}>! {imdbFetchErr}</div>}
-              {imdbFetchOk  && <div style={{ fontSize:11, color:"#28a745" }}>v Gegevens opgehaald via IMDb ID</div>}
+              {imdbFetchOk  && <div style={{ fontSize:11, color:"#28a745" }}>Gegevens opgehaald via IMDb ID</div>}
             </div>
           </div>
           <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 }}>
@@ -1424,7 +1446,7 @@ function EditModal({ item, onSave, onClose }) {
         {/* Buttons */}
         <div style={{ display:"flex", gap:8, marginTop:20 }}>
           <button className="btn-primary" style={{ flex:1 }} onClick={handleSave}>
-            [PIN] Opslaan
+            Opslaan
           </button>
           <button className="btn-secondary" onClick={onClose}>Annuleer</button>
         </div>
@@ -1467,43 +1489,71 @@ function LibraryPage({ library, enrichingIds, onDelete, onToggleWatched, onToggl
   if (sort === "az") list = [...list].sort((a, b) => (a.title || "").localeCompare(b.title || ""));
   if (sort === "imdb") list = [...list].sort((a, b) => (parseFloat(b.tmdb_rating) || 0) - (parseFloat(a.tmdb_rating) || 0));
 
+  // Verder kijken: laatst afgevinkte serie die nog niet uit is, anders een half bekeken serie
+  const open = library.filter(i => !isFullyWatched(i));
+  const nextUp = open.filter(i => i.lastWatchedAt).sort((a, b) => b.lastWatchedAt.localeCompare(a.lastWatchedAt))[0]
+    || open.find(i => watchedSeasonCount(i) > 0);
+  const multi = nextUp && nextUp.season_count > 1;
+  const nextSeason = multi
+    ? Array.from({ length: nextUp.season_count }, (_, i) => i + 1).find(n => !(nextUp.watched_seasons || []).includes(n))
+    : null;
+
   return (
     <div className="page">
-      <div className="lhdr">
-        <div>
-          <p className="eyebrow">Jouw collectie</p>
-          <h2 className="ltitle">Mijn <em>Bibliotheek</em></h2>
-          <p className="lcount">
-            {library.length} series
-            {watchedCount > 0 && <span style={{ color: "#28a745", marginLeft: 8 }}>. {watchedCount} bekeken</span>}
-            {enrichingIds.size > 0 && <span style={{ color: "#f5a623", marginLeft: 8 }}>. AI verrijkt {enrichingIds.size}...</span>}
+      {nextUp ? (
+        <section className="next">
+          <div className="next-label">Verder kijken</div>
+          <h2 className="next-title"><button onClick={() => setSel(nextUp)}>{nextUp.title}</button></h2>
+          <p className="next-sub">
+            {multi ? "Seizoen " + nextSeason + " van " + nextUp.season_count : "Nog niet gezien"}
+            {nextUp.streaming_service ? ", op " + nextUp.streaming_service : ""}
           </p>
+          {multi && (
+            <div className="next-bar" aria-hidden="true">
+              {Array.from({ length: nextUp.season_count }, (_, i) =>
+                <span key={i} className={(nextUp.watched_seasons || []).includes(i + 1) ? "on" : ""} />)}
+            </div>
+          )}
+          <div className="next-actions">
+            {nextUp.streaming_url && <a className="next-go" href={nextUp.streaming_url} target="_blank" rel="noopener noreferrer">Bekijk</a>}
+            <button className="next-done" onClick={() => guard(() => multi ? onToggleSeason(nextUp.id, nextSeason) : onToggleWatched(nextUp.id))}>
+              {multi ? "Seizoen gezien" : "Gezien"}
+            </button>
+          </div>
+        </section>
+      ) : (
+        <div className="lhdr">
+          <div>
+            <h2 className="ltitle">Mijn series</h2>
+            <p className="lcount">Vink een seizoen af en je ziet hier wat volgt.</p>
+          </div>
         </div>
-        <div className="controls">
-          <input className="si" placeholder="Zoek naam, genre of omschrijving..." value={q} onChange={e => setQ(e.target.value)} />
-          {svcs.map(s => <button key={s} className={"fb " + (svc === s ? "on" : "")} onClick={() => setSvc(svc === s ? "" : s)}>{s}</button>)}
-          {[["recent", "Nieuwste"], ["az", "A-Z"], ["imdb", "TMDB v"]].map(([v, l]) =>
-            <button key={v} className={"fb " + (sort === v ? "on" : "")} onClick={() => setSort(v)}>{l}</button>)}
-          <button
-            className={"fb watched-filter " + (hideWatched ? "on" : "")}
-            onClick={() => setHideWatched(h => !h)}
-            title="Bekeken series verbergen"
-          >
-            {hideWatched ? "v Bekeken verborgen" : "[oog] Verberg bekeken"}
-          </button>
-          <button
-            className={"fb " + (noTmdb ? "on" : "")}
-            onClick={() => setNoTmdb(v => !v)}
-            title="Series zonder TMDB ID - worden door de weekly agent overgeslagen"
-            style={noTmdbCount > 0 && !noTmdb ? { borderColor: "#f59e0b", color: "#b45309" } : {}}
-          >
-            Geen TMDB {noTmdbCount > 0 && <span style={{ background: noTmdb ? "#fff3" : "#fef3c7", color: "#b45309", borderRadius: 10, padding: "1px 6px", fontSize: 11, marginLeft: 4 }}>{noTmdbCount}</span>}
-          </button>
-          <button className="fb" onClick={() => setShowDupes(true)} title="Zoek series met dezelfde titel">
-            Check duplicaten
-          </button>
+      )}
+      {svcs.length > 0 && (
+        <div className="svc-tabs">
+          <button className={!svc ? "on" : ""} onClick={() => setSvc("")}>Alles</button>
+          {svcs.map(s => <button key={s} className={svc === s ? "on" : ""} onClick={() => setSvc(svc === s ? "" : s)}>{s}</button>)}
         </div>
+      )}
+      <div className="controls lib-controls">
+        <input className="si" aria-label="Zoek in je series" placeholder="Zoek naam, genre of omschrijving" value={q} onChange={e => setQ(e.target.value)} />
+        {[["recent", "Nieuwste"], ["az", "A-Z"], ["imdb", "Score"]].map(([v, l]) =>
+          <button key={v} className={"fb " + (sort === v ? "on" : "")} onClick={() => setSort(v)}>{l}</button>)}
+        <button className={"fb " + (hideWatched ? "on" : "")} onClick={() => setHideWatched(h => !h)}>
+          {hideWatched ? "Gezien verborgen" : "Verberg gezien"}
+        </button>
+        {noTmdbCount > 0 && (
+          <button className={"fb " + (noTmdb ? "on" : "")} onClick={() => setNoTmdb(v => !v)}
+            title="Series zonder TMDB ID worden door de weekly agent overgeslagen">
+            Geen TMDB ({noTmdbCount})
+          </button>
+        )}
+        <button className="fb" onClick={() => setShowDupes(true)} title="Zoek series met dezelfde titel">Duplicaten</button>
       </div>
+      <p className="lib-count">
+        {library.length} series{watchedCount > 0 && ", " + watchedCount + " gezien"}
+        {enrichingIds.size > 0 && ", AI verrijkt " + enrichingIds.size + "..."}
+      </p>
       {showDupes && (
         <DuplicatesModal
           library={library}
@@ -1514,108 +1564,43 @@ function LibraryPage({ library, enrichingIds, onDelete, onToggleWatched, onToggl
       <div className="lbody">
         {library.length === 0 ? (
           <div className="empty">
-            <div className="empty-ico">[film]</div>
             <h3>Bibliotheek is leeg</h3>
             <p>Gebruik Import om alle series te laden,<br />of voeg ze toe via Zoeken.</p>
             <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18, flexWrap: "wrap" }}>
-              <button className="btn-primary" onClick={() => onGo("import")}>[in] Importeer lijst</button>
-              <button className="btn-secondary" onClick={() => onGo("search")}>[zoek] Zoek serie</button>
+              <button className="btn-primary" onClick={() => onGo("import")}>Importeer lijst</button>
+              <button className="btn-secondary" onClick={() => onGo("search")}>Zoek serie</button>
             </div>
           </div>
         ) : list.length === 0 ? (
-          <div className="empty"><div className="empty-ico">[zoek]</div><h3>Geen resultaten</h3>
-            {hideWatched && <p style={{ marginTop: 8 }}>Alle series zijn gemarkeerd als bekeken.<br /><button className="btn-secondary" style={{ marginTop: 12, fontSize: 13 }} onClick={() => setHideWatched(false)}>Toon bekeken series</button></p>}
+          <div className="empty"><h3>Geen resultaten</h3>
+            {hideWatched && <p style={{ marginTop: 8 }}>Alle series zijn gemarkeerd als gezien.<br /><button className="btn-secondary" style={{ marginTop: 12, fontSize: 13 }} onClick={() => setHideWatched(false)}>Toon geziene series</button></p>}
           </div>
         ) : (
           <div className="lib-list">
             {list.map(item => {
-              const isEnriching = enrichingIds.has(item.id);
+              const seasons = item.season_count > 1 ? item.season_count : 1;
+              const seen = item.season_count > 1 ? watchedSeasonCount(item) : (item.watched ? 1 : 0);
               return (
-                <div key={item.id} className={"lrow " + (isFullyWatched(item) ? "watched" : "")} onClick={() => setSel(item)}>
-                  <div className="lrow-accent" style={{ background: svcColor(item.streaming_service) }} />
-                  {/* Checkbox bekeken */}
-                  <input
-                    type="checkbox"
-                    className="watched-cb"
-                    checked={isFullyWatched(item)}
-                    title={isFullyWatched(item) ? "Markeer als onbekeken" : "Markeer als volledig bekeken"}
-                    onClick={e => e.stopPropagation()}
-                    onChange={e => {
-                      e.stopPropagation();
-                      guard(() => {
-                        if (item.season_count && item.season_count > 1) onMarkAllSeasons(item.id);
-                        else onToggleWatched(item.id);
-                      });
-                    }}
-                  />
-                  {item.poster_url && (
-                    <img
-                      src={item.poster_url.replace("/w342", "/w92")}
-                      alt=""
-                      className="lrow-poster"
-                      loading="lazy"
-                      onClick={e => e.stopPropagation()}
-                    />
-                  )}
-                  <div className="lrow-main">
-                    <div className="lrow-top">
-                      <div className="lrow-title">
-                        {item.title}
-                        {!item.tmdb_id && <span title="Geen TMDB ID - agent slaat deze serie over" style={{ marginLeft: 6, fontSize: 11, color: "#b45309", background: "#fef3c7", borderRadius: 8, padding: "1px 6px", verticalAlign: "middle" }}>geen TMDB</span>}
-                      </div>
-                      <div className="lrow-meta">
-                        {item.year && <span className="lrow-year">{item.year}</span>}
-                        {(item.genres || []).slice(0, 2).map(g => <span key={g} className="lrow-genre">{g}</span>)}
-                      </div>
-                    </div>
-                    {item.season_count > 1 && (
-                      <div className="season-pills" onClick={e => e.stopPropagation()}>
-                        {Array.from({ length: item.season_count }, (_, i) => i + 1).map(num => {
-                          const seasonWatched = (item.watched_seasons || []).includes(num);
-                          return (
-                            <button key={num}
-                              className={"season-pill" + (seasonWatched ? " watched" : "")}
-                              title={"Seizoen " + num + (seasonWatched ? " - bekeken" : " - nog niet bekeken")}
-                              onClick={() => guard(() => onToggleSeason(item.id, num))}>
-                              {num}
-                            </button>
-                          );
-                        })}
-                        <span className="season-pills-label">
-                          {watchedSeasonCount(item)}/{item.season_count}
-                        </span>
-                      </div>
-                    )}
-                    {isEnriching ? <div className="lrow-enr">... AI verrijkt...</div>
-                      : item.description ? <div className="lrow-desc">{item.description}</div>
-                      : null}
-                  </div>
-                  <div className="lrow-right">
-                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      <button className="lrow-del" title="Verwijder" onClick={e => { e.stopPropagation(); guard(() => onDelete(item.id)); }}>x</button>
-                      <button className="lrow-del" title="Bewerken" style={{ color: "#6e6e73", fontSize: 13 }} onClick={e => { e.stopPropagation(); setSel(null); setEditing(item); }}>/</button>
-                    </div>
-                    <div className="lrow-btns">
-                      {!isEnriching && <>{item.tmdb_rating && (
-                        <span className="lrow-r imdb" style={{ color:"#0066cc" }}>
-                          {item.streaming_logo
-                            ? <img src={item.streaming_logo} alt={item.streaming_service || ""} className="svc-logo" title={item.streaming_service || ""} />
-                            : item.streaming_service
-                              ? <span className="svc-dot" style={{ background: svcColor(item.streaming_service) }} title={item.streaming_service} />
-                              : null}
-                          TMDB {item.tmdb_rating}
-                        </span>
-                      )}</>}
-                      {item.streaming_url && <a href={item.streaming_url} target="_blank" rel="noopener noreferrer" className="lrow-watch" onClick={e => e.stopPropagation()}>Bekijk</a>}
-                    </div>
-                  </div>
-                </div>
+                <button type="button" key={item.id} className={"lrow " + (isFullyWatched(item) ? "watched" : "")} onClick={() => setSel(item)}>
+                  <span className="lrow-accent" style={{ background: svcColor(item.streaming_service) }} />
+                  <span className="lrow-main">
+                    <span className="lrow-title">{item.title}</span>
+                    <span className="lrow-info">
+                      {[item.streaming_service || "Aanbieder onbekend", item.year].filter(Boolean).join(", ")}
+                      {!item.tmdb_id && ", geen TMDB"}
+                      {enrichingIds.has(item.id) && ", AI verrijkt..."}
+                    </span>
+                  </span>
+                  <span className="lrow-count"><b>{seen}/{seasons}</b><span>seizoen</span></span>
+                </button>
               );
             })}
           </div>
         )}
       </div>
-      {sel && <DetailModal item={sel} onClose={() => setSel(null)} onDelete={id => { onDelete(id); setSel(null); }} />}
+      {sel && <DetailModal item={sel} onClose={() => setSel(null)} onDelete={id => { onDelete(id); setSel(null); }}
+        onToggleWatched={onToggleWatched} onToggleSeason={onToggleSeason} onMarkAllSeasons={onMarkAllSeasons}
+        onEdit={() => { setEditing(sel); setSel(null); }} />}
       {editing && <EditModal item={editing} onSave={onUpdate} onClose={() => setEditing(null)} />}
       <PinGate />
     </div>
@@ -1633,7 +1618,7 @@ function FilmDetailModal({ film, onClose }) {
   const el = (
     <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
       <div className="modal" style={{ maxWidth:520 }}>
-        <button className="modal-close" onClick={onClose}>x</button>
+        <button className="modal-close" aria-label="Sluiten" onClick={onClose}><CloseIcon /></button>
         <div style={{ display:"flex", gap:16, alignItems:"flex-start" }}>
           {film.poster_url && (
             <img src={film.poster_url.replace("/w342","/w185")} alt={film.title}
@@ -1789,7 +1774,7 @@ function FilmCard({ film, onDelete, onToggleWatched }) {
     <div className={"film-card" + (film.watched ? " watched" : "")}>
       {film.poster_url
         ? <img src={film.poster_url} alt={film.title} className="film-poster" loading="lazy" />
-        : <div className="film-poster-placeholder">[film]</div>
+        : <div className="film-poster-placeholder">{film.title}</div>
       }
       <div className="film-info" style={{ cursor:"pointer" }} onClick={() => setShowDetail(true)}>
         <div className="film-title">{film.title}</div>
@@ -1823,7 +1808,7 @@ function FilmCard({ film, onDelete, onToggleWatched }) {
         {film.imdb_url && (
           <a href={film.imdb_url} target="_blank" rel="noopener noreferrer" className="film-imdb-link">IMDb</a>
         )}
-        <button className="film-del" title="Verwijder" onClick={handleDelete}>x</button>
+        <button className="film-del" onClick={handleDelete}>Verwijder</button>
       </div>
 
       {/* Availability panel */}
@@ -1907,7 +1892,7 @@ function FilmLibraryPage({ films, onDelete, onToggleWatched, onGo, onDeduplicate
     <div className="page">
       <div className="film-lhdr">
         <div>
-          <h2 className="film-ltitle">Film<em>Bibliotheek</em></h2>
+          <h2 className="film-ltitle">Mijn films</h2>
           <p className="lcount">
             {films.length} films
             {watchedCount > 0 && <span style={{ color:"#16a34a", marginLeft:8 }}>{watchedCount} bekeken</span>}
@@ -1922,7 +1907,7 @@ function FilmLibraryPage({ films, onDelete, onToggleWatched, onGo, onDeduplicate
           <button
             className={"fb watched-filter" + (hideWatched ? " on" : "")}
             onClick={() => setHideWatched(h => !h)}>
-            {hideWatched ? "v Verborgen" : "[oog] Verberg bekeken"}
+            {hideWatched ? "Gezien verborgen" : "Verberg gezien"}
           </button>
           <button className="fb" onClick={() => setShowDupes(true)} title="Zoek films met dezelfde titel">
             Check duplicaten
@@ -1939,8 +1924,7 @@ function FilmLibraryPage({ films, onDelete, onToggleWatched, onGo, onDeduplicate
 
       {films.length === 0 ? (
         <div className="film-empty">
-          <div style={{ fontSize:52, marginBottom:18, opacity:.35 }}>[film]</div>
-          <h3 style={{ fontFamily:"Playfair Display,serif", fontSize:24, color:"#a8a29e", marginBottom:8 }}>
+          <h3 style={{ fontFamily:"inherit", fontSize:24, color:"#a8a29e", marginBottom:8 }}>
             Nog geen films
           </h3>
           <p style={{ fontSize:14, color:"#c7c3bf", lineHeight:1.65 }}>
@@ -1952,8 +1936,7 @@ function FilmLibraryPage({ films, onDelete, onToggleWatched, onGo, onDeduplicate
         </div>
       ) : list.length === 0 ? (
         <div className="film-empty">
-          <div style={{ fontSize:36, marginBottom:12, opacity:.4 }}>[zoek]</div>
-          <h3 style={{ fontFamily:"Playfair Display,serif", fontSize:20, color:"#a8a29e" }}>Geen resultaten</h3>
+          <h3 style={{ fontFamily:"inherit", fontSize:20, color:"#a8a29e" }}>Geen resultaten</h3>
           {hideWatched && (
             <button className="btn-secondary" style={{ marginTop:14 }} onClick={() => setHideWatched(false)}>
               Toon bekeken films
@@ -2050,7 +2033,7 @@ function SearchPage({ library, films, onSave, onSaveFilm, sharedPayload, onClear
         streaming_logo:    prov?.logo             || prev?.streaming_logo    || null,
       }));
       const typeLabel = type === "movie" ? "Film" : "Serie";
-      setTmdbFetchOk("v " + typeLabel + ": " + (data.title || "Gevonden") + (data.year ? " (" + data.year + ")" : ""));
+      setTmdbFetchOk(typeLabel + ": " + (data.title || "Gevonden") + (data.year ? " (" + data.year + ")" : ""));
     } catch (e) { setTmdbFetchErr(e.message || "Ophalen mislukt"); }
     finally { setTmdbFetching(false); }
   }
@@ -2119,9 +2102,8 @@ function SearchPage({ library, films, onSave, onSaveFilm, sharedPayload, onClear
   return (
     <div className="page">
       <div className="s-hero">
-        <div className="s-eyebrow">AI-Powered . TMDB . Gratis</div>
         <h1 className="s-title">
-          {mode === "series" ? "Ontdek je favoriete series" : "Ontdek je favoriete films"}
+          {mode === "series" ? "Zoek een serie" : "Zoek een film"}
         </h1>
         <p className="s-sub">
           {mode === "series"
@@ -2163,7 +2145,7 @@ function SearchPage({ library, films, onSave, onSaveFilm, sharedPayload, onClear
               onClick={() => selectSeries(item)}>
               {item.poster_url
                 ? <img src={item.poster_url} alt={item.title} className="result-thumb" />
-                : <div className="result-thumb-ph">[film]</div>}
+                : <div className="result-thumb-ph" />}
               <div className="result-info">
                 <div className="result-title">{item.title}</div>
                 {item.year && <div className="result-year">{item.year}</div>}
@@ -2194,7 +2176,7 @@ function SearchPage({ library, films, onSave, onSaveFilm, sharedPayload, onClear
 
             {/* TMDB URL ophalen */}
             <div className="tmdb-block">
-              <div className="tmdb-block-title">[film] TMDB URL</div>
+              <div className="tmdb-block-title">TMDB URL</div>
               <div className="tmdb-block-sub">Plak de themoviedb.org URL om gegevens op te halen</div>
               <div style={{ display:"flex", gap:8, alignItems:"center", flexWrap:"wrap" }}>
                 <input
@@ -2208,15 +2190,15 @@ function SearchPage({ library, films, onSave, onSaveFilm, sharedPayload, onClear
                 {tmdbUrlInput && (
                   <button onClick={fetchFromTmdbUrl} disabled={tmdbFetching}
                     style={{ background: tmdbFetching ? "#7bb3e0" : "#0066cc", border:"none", borderRadius:7,
-                             color:"#fff", fontFamily:"Inter,sans-serif", fontSize:13, fontWeight:600,
+                             color:"#fff", fontFamily:"inherit", fontSize:13, fontWeight:600,
                              padding:"9px 16px", cursor: tmdbFetching ? "not-allowed" : "pointer",
                              display:"flex", alignItems:"center", gap:5, flexShrink:0 }}>
-                    {tmdbFetching ? <><span className="spin" style={{ borderTopColor:"#fff" }} />Ophalen...</> : "[film] Haal op via TMDB"}
+                    {tmdbFetching ? <><span className="spin" style={{ borderTopColor:"#fff" }} />Ophalen...</> : "Haal op via TMDB"}
                   </button>
                 )}
               </div>
               {tmdbFetchErr && <div style={{ fontSize:12, color:"#c82333", marginTop:5 }}>! {tmdbFetchErr}</div>}
-              {tmdbFetchOk  && <div style={{ fontSize:12, color:"#28a745", marginTop:5 }}>v {tmdbFetchOk}</div>}
+              {tmdbFetchOk  && <div style={{ fontSize:12, color:"#28a745", marginTop:5 }}>{tmdbFetchOk}</div>}
             </div>
 
             {/* Bewerkbaar IMDb URL veld met ophalen-knop */}
@@ -2243,7 +2225,7 @@ function SearchPage({ library, films, onSave, onSaveFilm, sharedPayload, onClear
                     onClick={fetchFromUrl}
                     disabled={imdbFetching}
                     style={{ background: imdbFetching ? "#bbb" : "#f5a623", border:"none", borderRadius:7,
-                             color:"#fff", fontFamily:"Inter,sans-serif", fontSize:13, fontWeight:600,
+                             color:"#fff", fontFamily:"inherit", fontSize:13, fontWeight:600,
                              padding:"9px 16px", cursor: imdbFetching ? "not-allowed" : "pointer",
                              display:"flex", alignItems:"center", gap:5, flexShrink:0 }}>
                     {imdbFetching ? <><span className="spin" style={{ borderTopColor:"#fff" }} />Ophalen...</> : "* Haal gegevens op"}
@@ -2264,7 +2246,7 @@ function SearchPage({ library, films, onSave, onSaveFilm, sharedPayload, onClear
               <button className={"lb " + (saved || alreadySaved ? "saved" : "save")}
                 onClick={handleSaveToLibrary}
                 disabled={saved || alreadySaved}>
-                {saved || alreadySaved ? "v Opgeslagen" : "+ Opslaan in bibliotheek"}
+                {saved || alreadySaved ? "Opgeslagen" : "+ Opslaan in bibliotheek"}
               </button>
             </div>
             <div className="rfooter">Informatie via Claude AI . IMDb</div>
@@ -2389,7 +2371,7 @@ function FilmSearchSection({ films, onSaveFilm, guard, sharedPayload, onClearSha
               onClick={() => selectFilm(item)}>
               {item.poster_url
                 ? <img src={item.poster_url} alt={item.title} className="result-thumb" />
-                : <div className="result-thumb-ph">[film]</div>}
+                : <div className="result-thumb-ph" />}
               <div className="result-info">
                 <div className="result-title">{item.title}</div>
                 {item.year && <div className="result-year">{item.year}</div>}
@@ -2410,7 +2392,7 @@ function FilmSearchSection({ films, onSaveFilm, guard, sharedPayload, onClearSha
 
         {/* TMDB URL fallback */}
         <div className="tmdb-block" style={{ marginTop:8 }}>
-          <div className="tmdb-block-title">[film] TMDB URL</div>
+          <div className="tmdb-block-title">TMDB URL</div>
           <div className="tmdb-block-sub">Niet gevonden? Plak de themoviedb.org/movie URL</div>
           <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
             <input className="finput" style={{ flex:1, fontSize:13, padding:"9px 12px", background:"#fff", borderColor:"#b8d4f0" }}
@@ -2421,7 +2403,7 @@ function FilmSearchSection({ films, onSaveFilm, guard, sharedPayload, onClearSha
             {tmdbUrlInput && (
               <button onClick={doTmdbFetch} disabled={tmdbFetching}
                 style={{ background: tmdbFetching ? "#7bb3e0" : "#0066cc", border:"none", borderRadius:7,
-                         color:"#fff", fontFamily:"Inter,sans-serif", fontSize:13, fontWeight:600,
+                         color:"#fff", fontFamily:"inherit", fontSize:13, fontWeight:600,
                          padding:"9px 16px", cursor: tmdbFetching ? "not-allowed" : "pointer" }}>
                 {tmdbFetching ? <><span className="spin" style={{ borderTopColor:"#fff" }} />Ophalen...</> : "Haal op"}
               </button>
@@ -2437,7 +2419,7 @@ function FilmSearchSection({ films, onSaveFilm, guard, sharedPayload, onClearSha
           <div className="film-result-card">
             {filmResult.poster_url
               ? <img src={filmResult.poster_url} alt={filmResult.title} className="film-result-poster" />
-              : <div className="film-result-poster-ph">[film]</div>}
+              : <div className="film-result-poster-ph" />}
             <div className="film-result-body">
               <div className="film-result-title">{filmResult.title}</div>
               <div className="film-result-meta">
@@ -2471,7 +2453,7 @@ function FilmSearchSection({ films, onSaveFilm, guard, sharedPayload, onClearSha
                 className={"lb " + (saved || alreadySaved ? "saved" : "save")}
                 onClick={handleSave}
                 disabled={saved || alreadySaved}>
-                {saved || alreadySaved ? "v Opgeslagen in filmbib." : "[PIN] Opslaan in filmbib."}
+                {saved || alreadySaved ? "Opgeslagen in filmbib." : "Opslaan in filmbib."}
               </button>
             </div>
           </div>
@@ -2610,7 +2592,7 @@ function ImportPage({ currentLibrary, onLibraryUpdate, onResetLibrary }) {
     <div className="page">
       <div className="ip">
         <div className="ip-hero">
-          <h1 className="ip-title">Serie<em>Import</em></h1>
+          <h1 className="ip-title">Importeren</h1>
           <p className="ip-sub">Stap 1: alle series direct opslaan. Stap 2: TMDB verrijkt elk item met genre, omschrijving en score.</p>
         </div>
         {/* TMDB key invoer */}
@@ -2618,8 +2600,8 @@ function ImportPage({ currentLibrary, onLibraryUpdate, onResetLibrary }) {
           <div style={{ display:"flex", alignItems:"flex-start", gap:16, flexWrap:"wrap" }}>
             <div style={{ flex:1, minWidth:240 }}>
               <div style={{ fontSize:13, fontWeight:600, color:"#1a1a2e", marginBottom:4 }}>
-                [film] TMDB API-sleutel
-                {tmdbKey && <span style={{ color:"#28a745", marginLeft:8, fontWeight:400 }}>v Ingesteld</span>}
+                TMDB API-sleutel
+                {tmdbKey && <span style={{ color:"#28a745", marginLeft:8, fontWeight:400 }}>Ingesteld</span>}
               </div>
               <div style={{ fontSize:12, color:"#6e6e73", marginBottom:8, lineHeight:1.5 }}>
                 Gratis sleutel via <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener noreferrer" style={{ color:"#0066cc" }}>themoviedb.org</a>, Settings, API, Read Access Token.<br />
@@ -2645,10 +2627,10 @@ function ImportPage({ currentLibrary, onLibraryUpdate, onResetLibrary }) {
             <p style={{ fontSize: 13, color: "#6e6e73", lineHeight: 1.7, marginBottom: 14 }}>
               <strong>{sourceList.length} series</strong>
               {" "}{cloudList && cloudList.length > 0
-                ? <span style={{ color:"#16a34a", fontSize:12 }}>v uit cloud geladen</span>
+                ? <span style={{ color:"#16a34a", fontSize:12 }}>uit cloud geladen</span>
                 : <span style={{ color:"#a8a29e", fontSize:12 }}>(vaste lijst)</span>
               }<br />
-              {tmdbKey ? "v TMDB actief." : "! Geen TMDB-sleutel - alleen AI als fallback."}<br />
+              {tmdbKey ? "TMDB actief." : "! Geen TMDB-sleutel - alleen AI als fallback."}<br />
               Bibliotheek is direct zichtbaar, verrijking loopt op de achtergrond.
             </p>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
@@ -2684,7 +2666,6 @@ function ImportPage({ currentLibrary, onLibraryUpdate, onResetLibrary }) {
 
         {phase === "done" && (
           <div className="done-card">
-            <div className="done-ico">v</div>
             <div className="done-title">{savedCount} SERIES OPGESLAGEN</div>
             <div className="done-sub">
               {enriched} series verwerkt.
@@ -2713,15 +2694,6 @@ export default function App() {
   const [enrichingIds, setEnrichingIds] = useState(new Set());
 
   useEffect(() => {
-    // Inject Google Fonts
-    if (!document.getElementById("gfonts")) {
-      const link = document.createElement("link");
-      link.id   = "gfonts";
-      link.rel  = "stylesheet";
-      link.href = "https://fonts.bunny.net/css?family=inter:400,500,600,700|playfair-display:600,600i,700,700i&display=swap";
-      document.head.appendChild(link);
-    }
-
     // Register service worker (needed for PWA + Share Target)
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
@@ -2800,6 +2772,9 @@ export default function App() {
           ...item,
           watched:         !!(item.watched || local?.watched),
           watched_seasons: mergedSeasons,
+          ...((item.lastWatchedAt || local?.lastWatchedAt) && {
+            lastWatchedAt: [item.lastWatchedAt, local?.lastWatchedAt].filter(Boolean).sort().pop(),
+          }),
         };
       });
 
@@ -2844,14 +2819,14 @@ export default function App() {
     setEnrichingIds(new Set(reset.map(i => i.id)));
   }
   function deleteItem(id) { const u = library.filter(i => i.id !== id); setLibrary(u); saveLib(u); }
-  function toggleWatched(id) { const u = library.map(i => i.id === id ? { ...i, watched: !i.watched } : i); setLibrary(u); saveLib(u); }
+  function toggleWatched(id) { const u = library.map(i => i.id === id ? { ...i, watched: !i.watched, lastWatchedAt: new Date().toISOString() } : i); setLibrary(u); saveLib(u); }
   function toggleSeasonWatched(id, seasonNum) {
     const u = library.map(i => {
       if (i.id !== id) return i;
       const current = i.watched_seasons || [];
       const has     = current.includes(seasonNum);
       const next    = has ? current.filter(s => s !== seasonNum) : [...current, seasonNum].sort((a,b)=>a-b);
-      return { ...i, watched_seasons: next };
+      return { ...i, watched_seasons: next, lastWatchedAt: has ? i.lastWatchedAt : new Date().toISOString() };
     });
     setLibrary(u); saveLib(u);
   }
@@ -2861,7 +2836,7 @@ export default function App() {
       const total = i.season_count || 1;
       const allSeasons = Array.from({ length: total }, (_, idx) => idx + 1);
       const fully = (i.watched_seasons || []).length >= total;
-      return { ...i, watched_seasons: fully ? [] : allSeasons };
+      return { ...i, watched_seasons: fully ? [] : allSeasons, lastWatchedAt: new Date().toISOString() };
     });
     setLibrary(u); saveLib(u);
   }
@@ -2895,20 +2870,17 @@ export default function App() {
 
   return (
     <>
-      <div style={{ minHeight: "100vh", background: "#f8f7f5" }}>
+      <div className="shell">
         <nav className="nav">
-          <div className="logo" onClick={() => setPage("search")}><span className="logo-dot"></span>Serie<em>Info</em></div>
-          <div className="tabs">
-            <button className={"tab " + (page === "search" ? "on" : "")} onClick={() => setPage("search")}>[zoek] Zoeken</button>
-            <button className={"tab " + (page === "library" ? "on" : "")} onClick={() => setPage("library")}>
-              [lib] Series{library.length > 0 && <span className="badge">{library.length}</span>}
-            </button>
-            <button className={"tab " + (page === "films" ? "on" : "")} onClick={() => setPage("films")}>
-              [film] Films{films.length > 0 && <span className="badge">{films.length}</span>}
-            </button>
-            <button className={"tab " + (page === "import" ? "on" : "")} onClick={() => setPage("import")}>[in] Import</button>
-          </div>
+          <div className="logo" onClick={() => setPage("search")}>SerieInfo</div>
+          <span className="nav-count">{library.length > 0 ? library.length + " series" : ""}</span>
         </nav>
+        <div className="tabs">
+            <button className={"tab " + (page === "search" ? "on" : "")} onClick={() => setPage("search")}>Zoeken</button>
+            <button className={"tab " + (page === "library" ? "on" : "")} onClick={() => setPage("library")}>Series</button>
+            <button className={"tab " + (page === "films" ? "on" : "")} onClick={() => setPage("films")}>Films</button>
+            <button className={"tab " + (page === "import" ? "on" : "")} onClick={() => setPage("import")}>Import</button>
+        </div>
         {page === "search" && <SearchPage library={library} films={films} onSave={addItem} onSaveFilm={addFilm} sharedPayload={sharedPayload} onClearShared={() => setSharedPayload(null)} />}
         {page === "films" && (
           <FilmLibraryPage films={films} onDelete={deleteFilm}
