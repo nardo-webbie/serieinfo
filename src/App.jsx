@@ -2909,3 +2909,6 @@ export default function App() {
     </>
   );
 }
+
+// Gedeeld met de tv-weergave (TvApp.jsx)
+export { cloudGet, cloudPut, usePinGuard, isFullyWatched, watchedSeasonCount };

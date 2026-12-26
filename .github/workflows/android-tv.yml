@@ -1,0 +1,39 @@
+name: Google TV app
+
+on:
+  push:
+    branches: [main, google-tv]
+    paths: ["android/**", ".github/workflows/android-tv.yml"]
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Bouw APK
+        working-directory: android
+        run: |
+          gradle --no-daemon assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../serieinfo-tv.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: serieinfo-tv
+          path: serieinfo-tv.apk
+      # Vaste downloadlink voor de tv, alleen vanaf main
+      - name: Publiceer download
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view tv >/dev/null 2>&1 || gh release create tv --title "SerieInfo voor Google TV" --notes "APK om zelf op de tv te zetten."
+          gh release upload tv serieinfo-tv.apk --clobber
